@@ -106,7 +106,7 @@ export class SecretProvidersProjectController {
 		@Param('providerKey') providerKey: string,
 	): Promise<SecretsProvidersResponses.PublicConnection> {
 		this.logger.debug('Getting connection for project', { projectId, providerKey });
-		const connection = await this.connectionsService.getConnectionForProject(
+		const connection = await this.connectionsService.getConnectionAccessibleFromProject(
 			providerKey,
 			projectId,
 		);
@@ -155,7 +155,7 @@ export class SecretProvidersProjectController {
 		@Param('providerKey') providerKey: string,
 	): Promise<TestSecretProviderConnectionResponse> {
 		this.logger.debug('Testing connection for project', { projectId, providerKey });
-		await this.connectionsService.getConnectionForProject(providerKey, projectId);
+		await this.connectionsService.getConnectionAccessibleFromProject(providerKey, projectId);
 		return await this.connectionsService.testConnection(providerKey, req.user.id);
 	}
 
