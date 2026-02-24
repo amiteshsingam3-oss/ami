@@ -31,7 +31,9 @@ const projectsStore = useProjectsStore();
 const uiStore = useUIStore();
 const rbacStore = useRBACStore();
 const secretsProviders = useSecretsProvidersList();
-const secretsProviderConnection = useSecretsProviderConnection();
+const secretsProviderConnection = useSecretsProviderConnection(
+	projectsStore.currentProjectId ?? undefined,
+);
 const envFeatureFlag = useEnvFeatureFlag();
 
 interface ConnectionRow {
@@ -275,7 +277,7 @@ watch(
 
 onMounted(async () => {
 	if (!showExternalSecretsSection.value) return;
-	await Promise.all([
+	await Promise.allSettled([
 		secretsProviders.fetchProviderTypes(projectsStore.currentProjectId ?? undefined),
 		secretsProviders.fetchActiveConnections(),
 	]);
