@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ChatAgentAvatar from '@/features/ai/chatHub/components/ChatAgentAvatar.vue';
 import ChatTypingIndicator from '@/features/ai/chatHub/components/ChatTypingIndicator.vue';
 import type {
 	AgentIconOrEmoji,
@@ -7,7 +6,7 @@ import type {
 	ChatMessageId,
 	ChatModelDto,
 } from '@n8n/api-types';
-import { N8nButton, N8nIcon, N8nIconButton, N8nInput } from '@n8n/design-system';
+import { N8nButton, N8nIconButton, N8nInput } from '@n8n/design-system';
 import { useSpeechSynthesis } from '@vueuse/core';
 import {
 	computed,
@@ -45,6 +44,7 @@ const {
 	minHeight,
 	cachedAgentDisplayName,
 	cachedAgentIcon,
+	isGroupStart,
 } = defineProps<{
 	message: ChatMessage;
 	compact: boolean;
@@ -53,6 +53,7 @@ const {
 	hasSessionStreaming: boolean;
 	cachedAgentDisplayName: string | null;
 	cachedAgentIcon: AgentIconOrEmoji | null;
+	isGroupStart: boolean;
 	/**
 	 * minHeight allows scrolling agent's response to the top while it is being generated
 	 */
@@ -309,6 +310,7 @@ onBeforeMount(() => {
 			message.type === 'human' ? $style.user : $style.assistant,
 			{
 				[$style.compact]: compact,
+				[$style.grouped]: !isGroupStart,
 			},
 		]"
 		:style="{
@@ -317,10 +319,6 @@ onBeforeMount(() => {
 		:data-message-id="message.id"
 		:data-test-id="`chat-message-${message.id}`"
 	>
-		<div :class="$style.avatar">
-			<N8nIcon v-if="message.type === 'human'" icon="user" width="20" height="20" />
-			<ChatAgentAvatar v-else :agent="agent" size="md" tooltip />
-		</div>
 		<div :class="$style.content">
 			<input
 				v-if="message.type === 'human'"
@@ -405,26 +403,38 @@ onBeforeMount(() => {
 					</div>
 				</div>
 				<ChatTypingIndicator v-if="shouldShowTypingIndicator" :class="$style.typingIndicator" />
-				<ChatMessageActions
-					v-else
-					:is-speech-synthesis-available="speech.isSupported.value"
-					:is-speaking="speech.isPlaying.value"
-					:class="$style.actions"
-					:message="message"
-					:has-session-streaming="hasSessionStreaming"
-					@edit="handleEdit"
-					@regenerate="handleRegenerate"
-					@read-aloud="handleReadAloud"
-					@switch-alternative="handleSwitchAlternative"
-				/>
 			</template>
 		</div>
+		<ChatMessageActions
+			v-if="!isEditing && !shouldShowTypingIndicator"
+			:is-speech-synthesis-available="speech.isSupported.value"
+			:is-speaking="speech.isPlaying.value"
+			:class="$style.actions"
+			:message="message"
+			:has-session-streaming="hasSessionStreaming"
+			@edit="handleEdit"
+			@regenerate="handleRegenerate"
+			@read-aloud="handleReadAloud"
+			@switch-alternative="handleSwitchAlternative"
+		/>
 	</div>
 </template>
 <style lang="scss" module>
 .message {
 	position: relative;
 	scroll-margin-block: var(--spacing--sm);
+
+	@media (hover: hover) {
+		&:hover .actions,
+		&:focus-within .actions {
+			opacity: 1;
+			pointer-events: auto;
+		}
+	}
+}
+
+.grouped {
+	margin-top: calc(var(--spacing--xs) - var(--spacing--xl));
 }
 
 .markdownContent {
@@ -440,38 +450,10 @@ onBeforeMount(() => {
 	margin-top: -2px;
 }
 
-.avatar {
-	position: absolute;
-	right: 100%;
-	margin-right: var(--spacing--xs);
-	top: 0;
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 50%;
-	background: var(--color--background);
-	color: var(--color--text--tint-1);
-
-	.compact & {
-		margin-left: calc(-1 * var(--spacing--2xs));
-		position: static;
-		margin-bottom: var(--spacing--xs);
-	}
-}
-
 .content {
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
-
-	@media (hover: hover) {
-		&:hover .actions,
-		&:focus-within .actions {
-			opacity: 1;
-			pointer-events: auto;
-		}
-	}
 }
 
 .attachments {
@@ -492,6 +474,17 @@ onBeforeMount(() => {
 	overflow-wrap: break-word;
 	font-size: var(--font-size--sm);
 	line-height: 1.5;
+	border-radius: var(--radius--lg);
+	padding: var(--spacing--2xs);
+	margin-inline: calc(var(--spacing--2xs) * -1);
+	transition: background-color 0.15s ease;
+
+	@media (hover: hover) {
+		.message:hover &,
+		.message:focus-within & {
+			background-color: light-dark(var(--color--neutral-100), var(--color--neutral-900));
+		}
+	}
 
 	.user & {
 		padding: var(--spacing--2xs) var(--spacing--sm);
@@ -502,7 +495,13 @@ onBeforeMount(() => {
 		max-width: 100%;
 		font-size: var(--font-size--md);
 		line-height: var(--line-height--xl);
+		align-self: flex-end;
+		text-align: left;
 	}
+}
+
+.user .content {
+	align-items: flex-end;
 }
 
 .errorMessage {
@@ -519,8 +518,32 @@ onBeforeMount(() => {
 }
 
 .actions {
-	margin-top: var(--spacing--2xs);
-	transition: opacity 0.15s;
+	position: absolute;
+	top: 0;
+	right: 0;
+	transform: translateY(-50%);
+	padding: var(--spacing--4xs);
+	background: light-dark(var(--color--neutral-white), var(--color--neutral-800));
+	border-radius: var(--radius--md);
+	box-shadow:
+		0 1px 2px rgba(0, 0, 0, 0.08),
+		0 4px 4px rgba(0, 0, 0, 0.02),
+		0 0px 0px 1px rgba(0, 0, 0, 0.08);
+	transition:
+		opacity 0.15s,
+		transform 0.15s;
+	z-index: 1;
+
+	@media (hover: none) {
+		position: static;
+		transform: none;
+		margin-top: var(--spacing--2xs);
+		background: transparent;
+		box-shadow: none;
+		padding: 0;
+		opacity: 1;
+		pointer-events: auto;
+	}
 
 	@media (hover: hover) {
 		opacity: 0;
